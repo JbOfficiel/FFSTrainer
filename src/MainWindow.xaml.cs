@@ -33,14 +33,25 @@ public partial class MainWindow : Window
     Engine engine = new();
     HotKeys? hotKeys;
     Version? rejected;
-    bool updating, updatePending, stopped, closing;
+    bool updating, updatePending, stopped, closing, draggingXp;
 
     public MainWindow()
     {
         InitializeComponent();
         VersionText.Text = $"Version {Program.CurrentVersion}";
         foreach (var (cheat, name, text) in Labels) AddCard(cheat, name, text);
-        XpSlider.ValueChanged += (_, _) => { XpText.Text = $"×{XpSlider.Value:0}"; SendState(); };
+        // Each new value is a write in the game: while the thumb is dragged, only the final one is sent.
+        XpSlider.ValueChanged += (_, _) =>
+        {
+            XpText.Text = $"×{XpSlider.Value:0}";
+            if (!draggingXp) SendState();
+        };
+        XpSlider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) => draggingXp = true));
+        XpSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) =>
+        {
+            draggingXp = false;
+            SendState();
+        }));
         updateTimer.Tick += async (_, _) => await UpdateAsync();
         engine.Changed += OnEngineChanged;
         ContentRendered += async (_, _) => await StartAsync();
