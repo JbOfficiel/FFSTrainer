@@ -103,7 +103,14 @@ public static class Sites
         foreach (var offset in new[] { 1404, 1885, 2366, 2847, 3328, 3809 })
             yield return new(G + "Order/BP_Order|GetTrayMatchPercentage", offset, 55, [Cheat.PerfectOrders],
                 [(offset, "0F P 00 P 68 P 00 P 00 P 00 P 16")],
-                (c, s) => s[Cheat.PerfectOrders] ? Cat(c.Bytes(offset, 36), c.Bytes(offset + 27, 9), c.Bytes(offset + 45, 10)) : null);
+                (c, s) =>
+                {
+                    if (!s[Cheat.PerfectOrders]) return null;
+                    // The pattern alone cannot tell the original from our own change.
+                    if (c.Bytes(offset + 27, 9).AsSpan().SequenceEqual(c.Bytes(offset + 36, 9)))
+                        throw new InvalidOperationException("code déjà modifié");
+                    return Cat(c.Bytes(offset, 36), c.Bytes(offset + 27, 9), c.Bytes(offset + 45, 10));
+                });
 
         // SetOrderFeedback: the first defect found is no longer remembered, so the customer has nothing to complain about.
         yield return Skip(Cheat.PerfectOrders, Customer + "|SetOrderFeedback", 45, "0F P 01 P 00 P", 27);
@@ -164,6 +171,7 @@ public static class Sites
         yield return Skip(Cheat.Stock, G + "FastFood/BP_SauceCan|SauceCanInteractionStarted", 971, "0F P 01 P 00 P", 27);
         yield return Skip(Cheat.Stock, G + "CoffeeMachine/BP_CoffeeMachine|RemoveCoffeeFromContainer", 111, "0F P 01 P 00 P", 27);
         yield return Skip(Cheat.Stock, G + "CoffeeMachine/BP_MilkFrothingJug|AddMilk", 873, stored, 49);
+        yield return Skip(Cheat.Stock, G + "CoffeeMachine/BP_SingleCoffeeCup|AddMilk", 1465, stored, 49);
         yield return Skip(Cheat.Stock, G + "Restaurant/BP_GasFryer|FillEmptyOil", 1698, stored, 49);
     }
 
