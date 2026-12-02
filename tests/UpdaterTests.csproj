@@ -5,10 +5,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\src\Updater.cs;..\src\Log.cs" />
+    <Compile Include="..\src\Updater.cs;..\src\Log.cs;..\src\Game\*.cs" />
   </ItemGroup>
 </Project>

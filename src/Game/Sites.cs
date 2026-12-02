@@ -1,0 +1,211 @@
+using static FFSTrainer.Game.Op;
+
+namespace FFSTrainer.Game;
+
+public enum Cheat { Money, Popularity, Stock, InstantCook, NoBurn, Patience, Xp, FreeShop, Syrup, Temperature, PerfectOrders, Clean }
+
+public sealed class CheatState
+{
+    public HashSet<Cheat> On { get; init; } = [];
+    public int XpFactor { get; init; } = 10;
+    public bool this[Cheat cheat] => On.Contains(cheat);
+}
+
+/// <summary>Original bytecode of a function, plus access to the engine functions and properties it needs.</summary>
+public sealed class SiteContext(byte[] script, ulong owner, UnrealWorld world, Func<string, ulong> lookup)
+{
+    public byte[] Script => script;
+    public ulong Ptr(int offset) => BitConverter.ToUInt64(script, offset);
+    public byte[] Bytes(int offset, int length) => script.AsSpan(offset, length).ToArray();
+    public ulong Math(string name) => lookup("/Script/Engine.KismetMathLibrary." + name);
+    public ulong Lookup(string fullName) => lookup(fullName);
+    public ulong Field(string name) => world.Property(owner, name).Address;
+    public ulong FieldOf(string type, string name) => world.Property(lookup(type), name).Address;
+    public uint NameOf(string fullName) => world.Describe(lookup(fullName))!.Value.Name;
+}
+
+/// <summary>A range of one function's bytecode. Build returns null when the original code must run.</summary>
+public sealed record Site(string Function, int Offset, int Length, Cheat[] Cheats,
+    (int Offset, string Pattern)[] Expected, Func<SiteContext, CheatState, byte[]?> Build);
+
+public static class Sites
+{
+    const string G = "/Game/Blueprints/Gameplay/";
+    const string State = "/Game/Blueprints/GameMode/GameState/BP_BakeryGameState_Ingame";
+    const string Customer = "/Game/Blueprints/Characters/Customer/BP_Customer";
+    const string Clamp = "0F P 00 P 68 P 00 P 37 d:0 37 ";
+
+    public static readonly Site[] All = [.. Create()];
+
+    static Site Replace(Cheat cheat, string function, int offset, string pattern, int length, int at, byte[] value) =>
+        new(function, offset, length, [cheat], [(offset, pattern)], (c, s) =>
+        {
+            if (!s[cheat]) return null;
+            var code = c.Bytes(offset, length);
+            value.CopyTo(code, at);
+            return code;
+        });
+
+    static Site Skip(Cheat cheat, string function, int offset, string pattern, int length) =>
+        new(function, offset, length, [cheat], [(offset, pattern)], (_, s) => s[cheat] ? Fill([], offset, length) : null);
+
+    static IEnumerable<Site> Create()
+    {
+        // SetRestaurantMoney: FClamp(value, 0, 999999) becomes FClamp(value, 1000000, 1000000).
+        yield return new(State + "|SetRestaurantMoney", 10, 55, [Cheat.Money], [(10, Clamp + "d:999999 16")],
+            (c, s) => s[Cheat.Money] ? Cat(c.Bytes(10, 36), Double(1_000_000), Double(1_000_000), [EndParms]) : null);
+
+        // SetRestaurantPopularity: FClamp(value, 0, 1) becomes FClamp(value, 1, 1).
+        yield return Replace(Cheat.Popularity, State + "|SetRestaurantPopularity", 10, Clamp + "d:1 16", 55, 36, Double(1));
+
+        foreach (var site in Stock()) yield return site;
+        foreach (var site in Cooking()) yield return site;
+
+        // UpdatePatience: the clock keeps running but the new value is not stored.
+        yield return Skip(Cheat.Patience, Customer + "|UpdatePatience", 213, "45 N 00 P 16", 23);
+        yield return Skip(Cheat.Patience, G + "DriveThru/BP_DriveThruCar|UpdatePatience", 193, "0F P 01 P 00 P", 27);
+
+        // AddRestaurantExp: RestaurantExp + Value becomes RestaurantExp + Value * factor.
+        yield return new(State + "|AddRestaurantExp", 0, 69, [Cheat.Xp], [(0, "0F P 00 P 68 P 01 P 00 P 16 45 N 00 P 16")], (c, s) =>
+            !s[Cheat.Xp] ? null : Fill(Cat(c.Bytes(46, 13),
+                Op.Math(c.Ptr(19), c.Bytes(27, 9), Op.Math(c.Math("Multiply_IntInt"), c.Bytes(36, 9), Int(s.XpFactor))), [EndParms]), 0, 69));
+
+        // PurchaseProductsInCart: the total stays at 0; the balance check is passed.
+        yield return Skip(Cheat.FreeShop, State + "|PurchaseProductsInCart", 1147, "0F P 00 P 00 P", 27);
+        yield return Skip(Cheat.FreeShop, State + "|PurchaseProductsInCart", 1299, "07 i:2235 00 P", 14);
+        // Renovation: AddRestaurantMoney(price * -1) becomes AddRestaurantMoney(price * 0).
+        yield return Replace(Cheat.FreeShop, "/Game/UI/Ingame/Computer/Application/Renovation/W_App_Renovation_ProductDetails|ExecuteUbergraph_W_App_Renovation_ProductDetails",
+            3924, "0F P 00 P 68 P ? P 00 P 37 d:-1 16", 55, 45, Double(0));
+
+        // ReduceSyrup: FClamp(value, 0, 1) becomes FClamp(value, 1, 1).
+        yield return Replace(Cheat.Syrup, G + "DrinkMachine/BP_BiBRack|ReduceSyrup", 139, Clamp + "d:1 16", 55, 36, Double(1));
+
+        // SetTemperature: the stored value becomes a constant.
+        yield return Replace(Cheat.Temperature, G + "DrinkMachine/BP_SingleDrinkCup|ExecuteUbergraph_BP_SingleDrinkCup", 97, "0F P 01 P ? P", 27, 18, Double(5));
+        yield return Replace(Cheat.Temperature, G + "IceCreamMachine/BP_IcecreamCup|ExecuteUbergraph_BP_IcecreamCup", 73, "0F P 01 P ? P", 27, 18, Double(-5));
+
+        // ScoreTray: CalculatedScore = GetTrayMatchPercentage(...) becomes CalculatedScore = 1.
+        yield return Replace(Cheat.PerfectOrders, Customer + "|ScoreTray", 260, "0F P 00 P 00 P", 27, 18, Double(1));
+
+        foreach (var site in Clean()) yield return site;
+    }
+
+    static IEnumerable<Site> Stock()
+    {
+        const string stack = G + "Item/BP_ItemStack";
+        // TakeItemFromStack computes the same transform twice. The second computation is dropped to make room for a test:
+        // trays, pans and held ingredients keep their normal count, every other container is no longer decremented.
+        yield return new(stack + "|TakeItemFromStack", 241, 254, [Cheat.Stock],
+            [(241, "0F P 00 P ? N 16"), (390, "5F 00 P 68 P"), (429, "16"), (430, "0F P 00 P 68 P 01 P 1D i:1 16 45 N 00 P 16"), (495, "5F")],
+            (c, s) =>
+            {
+                if (!s[Cheat.Stock]) return null;
+                var notEqual = c.Math("NotEqual_ClassClass");
+                var itemClass = Instance(c.Field("ItemStackClass"));
+                var decrement = Cat(c.Bytes(472, 13), c.Bytes(448, 24), [EndParms]);
+                byte[][] classes = [.. new[]
+                {
+                    G + "FastFood/BP_SlimTray.BP_SlimTray_C",
+                    G + "FastFood/BP_BurgerIngredientPan.BP_BurgerIngredientPan_C",
+                    G + "FastFood/BP_BurgerPattyPan.BP_BurgerPattyPan_C",
+                }.Select(n => Op.Math(notEqual, itemClass, Op.Object(c.Lookup(n))))];
+                var held = Op.Math(notEqual, Op.Math(c.Lookup("/Script/Engine.GameplayStatics.GetObjectClass"), [Self]),
+                    Op.Object(c.Lookup(G + "FastFood/Burger/BP_MultipleIngredient.BP_MultipleIngredient_C")));
+                byte[][] tests = [.. classes, held];
+                var start = 241 + 40 + tests.Sum(t => t.Length + 5) + 5;
+                var code = Cat(c.Bytes(390, 40), Cat([.. tests.Select(t => GoToIfNot(start, t))]), GoTo(495), decrement);
+                return Fill(code, 241, 254);
+            });
+
+        // Direct "count - 1" on a pan, or on a box of packets: the constant 1 becomes 0.
+        foreach (var (function, offset) in new[]
+        {
+            (G + "Restaurant/BP_GasGriddle|CookingAreaInteractionStartedInternal", 1179),
+            (G + "FastFood/BP_FryerBasket|FryerBasketInteractionStarted", 1783),
+            (G + "FastFood/Burger/BP_BeefPatty|BeefPattyInteractionStarted", 1842),
+            (G + "FastFood/Burger/BP_BurgerWrapper|BurgerWrapperPressedEvent", 5636),
+            (stack + "|AddItemToStack", 2086),
+        })
+            yield return Replace(Cheat.Stock, function, offset, "0F P 00 P 68 P 19 ? P U P 01 P 1D i:1 16", 64, 58, Int(0));
+
+        yield return Replace(Cheat.Stock, G + "FastFood/BP_SauceBottle|GetSauceSquirt", 58, "0F P 00 P 68 P 01 P 1D i:1 16", 42, 36, Int(0));
+
+        // The remaining amount is computed but no longer stored.
+        const string stored = "0F P 19 ? P U P 01 P 00 P";
+        yield return Skip(Cheat.Stock, G + "FastFood/BP_SauceBottle|SauceBottleInteractionStarted", 1059, stored, 49);
+        yield return Skip(Cheat.Stock, G + "FastFood/BP_SauceCan|SauceCanInteractionStarted", 971, "0F P 01 P 00 P", 27);
+        yield return Skip(Cheat.Stock, G + "CoffeeMachine/BP_CoffeeMachine|RemoveCoffeeFromContainer", 111, "0F P 01 P 00 P", 27);
+        yield return Skip(Cheat.Stock, G + "CoffeeMachine/BP_MilkFrothingJug|AddMilk", 873, stored, 49);
+        yield return Skip(Cheat.Stock, G + "Restaurant/BP_GasFryer|FillEmptyOil", 1698, stored, 49);
+    }
+
+    static IEnumerable<Site> Cooking()
+    {
+        const string beef = G + "FastFood/Burger/BP_BeefPatty|CookBeefPatty";
+        const string cook = "0F P 00 P 68 P 01 P 00 P 16 0F P 00 P 68 P 00 P 37 d:0 37 d:1 16 0F P 01 P 00 P";
+        foreach (var offset in new[] { 257, 1240 })
+            yield return new(beef, offset, 128, [Cheat.InstantCook, Cheat.NoBurn], [(offset, cook)], (c, s) =>
+            {
+                if (!s[Cheat.InstantCook] && !s[Cheat.NoBurn]) return null;
+                var meat = c.Ptr(offset + 102);
+                var current = Instance(meat);
+                var cooked = c.Bytes(offset + 18, 28);
+                var max = c.Math("FMax");
+                var value = (s[Cheat.InstantCook], s[Cheat.NoBurn]) switch
+                {
+                    (true, true) => Op.Math(max, current, Double(0.5)),
+                    (true, false) => Op.Math(max, cooked, Double(0.5)),
+                    _ => Op.Math(max, Op.Math(c.Math("FMin"), cooked, Double(0.5)), current),
+                };
+                return Fill(Assign(meat, current, value), offset, 128);
+            });
+
+        const string fry = "0F P 00 P 68 P 01 P 00 P 16 " + "0F P 00 P 38 ? ? P " + "0F P 00 P 68 P 00 P 00 P 16 " +
+            "0F P 00 P 68 P 19 00 P U P 01 P 00 P 16 " + "19 51 00 P U P ? N 00 P 16";
+        yield return new(G + "Restaurant/BP_GasFryer|Fry", 973, 235, [Cheat.InstantCook, Cheat.NoBurn], [(973, fry)], (c, s) =>
+        {
+            if (!s[Cheat.InstantCook] && !s[Cheat.NoBurn]) return null;
+            const int cast = 1019, product = 1048, sum = 1094, call = 1162;
+            var doneness = c.Bytes(sum + 27, 31);
+            var speed = c.Bytes(973 + 18, 28);
+            var max = c.Math("FMax");
+            if (s[Cheat.InstantCook] && s[Cheat.NoBurn])
+                return Cat(c.Bytes(973, sum - 973), c.Bytes(sum, 18), Op.Math(max, doneness, Double(0.5)), c.Bytes(call, 46));
+            var step = Op.Math(c.Ptr(product + 19), c.Bytes(product + 27, 9), speed);
+            var added = Op.Math(c.Ptr(sum + 19), doneness, step);
+            var result = s[Cheat.InstantCook] ? Op.Math(max, added, Double(0.5)) : added;
+            // Same call, with the expression in place of the local variable.
+            var body = Cat(c.Bytes(call + 23, 13), result, [EndParms]);
+            var set = Cat(c.Bytes(call, 11), BitConverter.GetBytes(body.Length), c.Bytes(call + 15, 8), body);
+            var code = Cat(c.Bytes(cast, 29), set);
+            if (!s[Cheat.InstantCook])
+                code = Cat(GoToIfNot(973 + 235, Op.Math(c.Math("Less_DoubleDouble"), doneness, Double(0.5))), code);
+            return Fill(code, 973, 235);
+        });
+    }
+
+    static IEnumerable<Site> Clean()
+    {
+        // Bins: the stored level becomes 0.
+        yield return new(G + "Trash/BP_GarbageContainer_AC|SetFillPercentage", 0, 27, [Cheat.Clean], [(0, "0F P 01 P 00 P")],
+            (c, s) => s[Cheat.Clean] ? Cat(c.Bytes(0, 18), Int(0), [Nothing, Nothing, Nothing, Nothing]) : null);
+
+        // ReleaseTrays runs when customers free a table: each tray is destroyed instead of being left for the player.
+        yield return new(G + "CustomerTables/BP_Customer_TableBase|ReleaseTrays", 368, 140, [Cheat.Clean],
+            [(5, "0F P 00 P 1D i:0"), (207, "4C i:874"), (401, "14 00 P 68 P 19 00 P U P 01 P 16"), (452, "4F"), (874, "0F P 00 P 68 P 00 P 1D i:1 16")],
+            (c, s) =>
+            {
+                if (!s[Cheat.Clean]) return null;
+                var counter = c.Ptr(6);
+                var tray = c.Bytes(421, 9);
+                var area = c.FieldOf(G + "Item/BP_Item.BP_Item_C", "ItemArea");
+                var name = Cat(BitConverter.GetBytes(c.NameOf(G + "Item/BP_Item.BP_Item_C.SafeDestroyItem")), new byte[8]);
+                var valid = Op.Math(c.Ptr(412), InContext(tray, area, Instance(area)));
+                return Fill(Cat(
+                    [PopFlowIfNot], valid,
+                    InContext(tray, 0, Cat([LocalVirtualFunction], name, [EndParms])),
+                    Assign(counter, Local(counter), Op.Math(c.Math("Subtract_IntInt"), Local(counter), Int(1))),
+                    [PopFlow]), 368, 140);
+            });
+    }
+}

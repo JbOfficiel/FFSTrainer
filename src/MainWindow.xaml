@@ -1,28 +1,58 @@
 <Window x:Class="FFSTrainer.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="FFS Trainer" Width="560" Height="360" ResizeMode="CanMinimize"
+        Title="FFS Trainer" Width="760" Height="640" ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen" Background="#14161B" FontFamily="Segoe UI" Foreground="#E8EAF0">
-  <Grid Margin="28">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
-    <StackPanel>
-      <TextBlock Text="Fast Food Simulator Trainer" FontSize="24" FontWeight="SemiBold"/>
-      <TextBlock x:Name="VersionText" Foreground="#8B92A5" Margin="0,4,0,0"/>
-    </StackPanel>
-    <StackPanel Grid.Row="1" Margin="0,24,0,0">
-      <Border Background="#1D2028" CornerRadius="10" Padding="18">
-        <DockPanel>
-          <Ellipse x:Name="GameDot" Width="10" Height="10" Fill="#5B6273" Margin="0,0,12,0" VerticalAlignment="Center"/>
-          <TextBlock x:Name="GameText" Text="Recherche du jeu" FontSize="15"/>
-        </DockPanel>
-      </Border>
-      <TextBlock Text="Aucun cheat dans cette version." Foreground="#8B92A5" Margin="4,16,0,0"/>
-    </StackPanel>
-    <StackPanel Grid.Row="2">
-      <TextBlock x:Name="UpdateText" Text="Recherche de mises à jour" Foreground="#8B92A5"/>
+  <Window.Resources>
+    <Style x:Key="Card" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="#E8EAF0"/>
+      <Setter Property="Margin" Value="4"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Frame" Background="#1D2028" BorderBrush="#2A2E39" BorderThickness="1" CornerRadius="10" Padding="14,10">
+              <DockPanel>
+                <Border x:Name="Track" DockPanel.Dock="Right" Width="38" Height="20" CornerRadius="10" Background="#3A3F4D" VerticalAlignment="Center">
+                  <Ellipse x:Name="Knob" Width="14" Height="14" Fill="#E8EAF0" HorizontalAlignment="Left" Margin="3,0"/>
+                </Border>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#5B6273"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#F2A33A"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Frame" Property="BorderBrush" Value="#F2A33A"/>
+                <Setter TargetName="Track" Property="Background" Value="#F2A33A"/>
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <DockPanel Margin="24">
+    <DockPanel DockPanel.Dock="Top">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Ellipse x:Name="GameDot" Width="10" Height="10" Fill="#5B6273" Margin="0,0,8,0"/>
+        <TextBlock x:Name="GameText" Foreground="#C3C8D6"/>
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Text="Fast Food Simulator Trainer" FontSize="22" FontWeight="SemiBold"/>
+        <TextBlock x:Name="VersionText" Foreground="#8B92A5"/>
+      </StackPanel>
+    </DockPanel>
+    <StackPanel DockPanel.Dock="Bottom" Margin="4,10,0,0">
+      <TextBlock x:Name="UpdateText" Foreground="#8B92A5"/>
       <ProgressBar x:Name="UpdateBar" Height="4" Margin="0,8,0,0" Maximum="1" Background="#1D2028" Foreground="#F2A33A" BorderThickness="0" Visibility="Hidden"/>
     </StackPanel>
-  </Grid>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="4,10,0,0">
+      <TextBlock Text="Multiplicateur d'XP" VerticalAlignment="Center" Margin="0,0,12,0"/>
+      <Slider x:Name="XpSlider" Width="180" Minimum="2" Maximum="100" Value="10" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"/>
+      <TextBlock x:Name="XpText" Text="×10" Width="44" Margin="10,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
+    <UniformGrid x:Name="Cards" Columns="2" Margin="-4,16,-4,0"/>
+  </DockPanel>
 </Window>

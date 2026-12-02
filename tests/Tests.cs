@@ -16,6 +16,9 @@ if (args.Length == 2 && args[0] == "--updated")
 }
 if (args.Length == 1 && args[0] == "--run") { Thread.Sleep(60000); return 0; }
 
+if (args.Length == 1 && args[0] == "--verify") return Verify.Run();
+if (args.Length == 1 && args[0] == "--roundtrip") return Verify.RoundTrip();
+
 var failures = 0;
 void Check(string name, bool ok) { Console.WriteLine($"{(ok ? "OK   " : "ECHEC")} {name}"); if (!ok) failures++; }
 string Hash(string f) { using var s = File.OpenRead(f); return Convert.ToHexString(SHA256.HashData(s)); }
