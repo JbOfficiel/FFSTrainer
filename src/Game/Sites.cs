@@ -102,6 +102,9 @@ public static class Sites
                 [(offset, "0F P 00 P 68 P 00 P 00 P 00 P 16")],
                 (c, s) => s[Cheat.PerfectOrders] ? Cat(c.Bytes(offset, 36), c.Bytes(offset + 27, 9), c.Bytes(offset + 45, 10)) : null);
 
+        // SetOrderFeedback: the first defect found is no longer remembered, so the customer has nothing to complain about.
+        yield return Skip(Cheat.PerfectOrders, Customer + "|SetOrderFeedback", 45, "0F P 01 P 00 P", 27);
+
         foreach (var site in Clean()) yield return site;
     }
 
