@@ -81,8 +81,16 @@ public static class Sites
         yield return Replace(Cheat.Syrup, G + "DrinkMachine/BP_BiBRack|ReduceSyrup", 139, Clamp + "d:1 16", 55, 36, Double(1));
 
         // SetTemperature: the stored value becomes a constant.
-        yield return Replace(Cheat.Temperature, G + "DrinkMachine/BP_SingleDrinkCup|ExecuteUbergraph_BP_SingleDrinkCup", 97, "0F P 01 P ? P", 27, 18, Double(5));
-        yield return Replace(Cheat.Temperature, G + "IceCreamMachine/BP_IcecreamCup|ExecuteUbergraph_BP_IcecreamCup", 73, "0F P 01 P ? P", 27, 18, Double(-5));
+        yield return Replace(Cheat.Temperature, G + "DrinkMachine/BP_SingleDrinkCup|ExecuteUbergraph_BP_SingleDrinkCup", 97, "0F P 01 P 00 P", 27, 18, Double(5));
+        yield return Replace(Cheat.Temperature, G + "IceCreamMachine/BP_IcecreamCup|ExecuteUbergraph_BP_IcecreamCup", 73, "0F P 01 P 00 P", 27, 18, Double(-5));
+
+        // Coffee and milk: 70 is both what the machine pours and the game's own maximum; orders ask for at least 60.
+        const string coffee = G + "CoffeeMachine/";
+        yield return Replace(Cheat.Temperature, coffee + "BP_SingleCoffeeCup|ExecuteUbergraph_BP_SingleCoffeeCup", 97, "0F P 01 P 00 P", 27, 18, Double(70));
+        yield return Replace(Cheat.Temperature, coffee + "BP_SingleCoffeeCup|AddMilk", 1254, "0F P 00 P 68 P 00 P 37 d:25 37 d:70 16", 55, 36, Double(70));
+        yield return Replace(Cheat.Temperature, coffee + "BP_CoffeeMachine|CoffeeFillingUpdate", 1107, "0F P 19 ? P U P 01 P 00 P", 49, 40, Double(70));
+        yield return Replace(Cheat.Temperature, coffee + "BP_MilkFrothingJug|ExecuteUbergraph_BP_MilkFrothingJug", 108, "0F P 01 P 00 P", 27, 18, Double(70));
+        yield return Replace(Cheat.Temperature, coffee + "BP_MilkFrothingJug|AddMilk", 591, "0F P 01 P 00 P", 27, 18, Double(70));
 
         // ScoreTray: CalculatedScore = GetTrayMatchPercentage(...) becomes CalculatedScore = 1.
         yield return Replace(Cheat.PerfectOrders, Customer + "|ScoreTray", 260, "0F P 00 P 00 P", 27, 18, Double(1));
