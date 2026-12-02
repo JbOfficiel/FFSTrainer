@@ -2,7 +2,7 @@ using static FFSTrainer.Game.Op;
 
 namespace FFSTrainer.Game;
 
-public enum Cheat { Money, Popularity, Stock, InstantCook, NoBurn, Patience, Xp, FreeShop, Syrup, Temperature, PerfectOrders, Clean }
+public enum Cheat { Money, Popularity, Stock, InstantCook, NoBurn, Patience, Xp, FreeShop, Syrup, Temperature, PerfectOrders, Clean, CleanOil }
 
 public sealed class CheatState
 {
@@ -33,6 +33,8 @@ public static class Sites
     const string G = "/Game/Blueprints/Gameplay/";
     const string State = "/Game/Blueprints/GameMode/GameState/BP_BakeryGameState_Ingame";
     const string Customer = "/Game/Blueprints/Characters/Customer/BP_Customer";
+    // value = FClamp(field + amount, 0, 1)
+    const string Accumulate = "0F P 00 P 68 P 01 P 00 P 16 0F P 00 P 68 P 00 P 37 d:0 37 d:1 16 0F P 01 P 00 P";
     const string Clamp = "0F P 00 P 68 P 00 P 37 d:0 37 ";
 
     public static readonly Site[] All = [.. Create()];
@@ -115,6 +117,22 @@ public static class Sites
 
         // SetOrderFeedback: the first defect found is no longer remembered, so the customer has nothing to complain about.
         yield return Skip(Cheat.PerfectOrders, Customer + "|SetOrderFeedback", 45, "0F P 01 P 00 P", 27);
+
+        // Fry turns clean oil into waste oil, in each of the two tanks. Instead, waste oil goes back to clean oil.
+        foreach (var (waste, clean) in new[] { (1622, 1803), (2532, 2713) })
+        {
+            yield return new(G + "Restaurant/BP_GasFryer|Fry", waste, 128, [Cheat.CleanOil],
+                [(waste, Accumulate), (clean, "0F P 00 P 68 P 01 P 00 P 16")], (c, s) =>
+                {
+                    if (!s[Cheat.CleanOil]) return null;
+                    var cleanOil = c.Ptr(clean + 28);
+                    var wasteOil = c.Ptr(waste + 102);
+                    return Fill(Cat(
+                        Assign(cleanOil, Instance(cleanOil), Op.Math(c.Math("Add_DoubleDouble"), Instance(cleanOil), Instance(wasteOil))),
+                        Assign(wasteOil, Instance(wasteOil), Double(0))), waste, 128);
+                });
+            yield return Skip(Cheat.CleanOil, G + "Restaurant/BP_GasFryer|Fry", clean + 101, "0F P 01 P 00 P", 27);
+        }
 
         foreach (var site in Clean()) yield return site;
     }
@@ -254,9 +272,8 @@ public static class Sites
     static IEnumerable<Site> Cooking()
     {
         const string beef = G + "FastFood/Burger/BP_BeefPatty|CookBeefPatty";
-        const string cook = "0F P 00 P 68 P 01 P 00 P 16 0F P 00 P 68 P 00 P 37 d:0 37 d:1 16 0F P 01 P 00 P";
         foreach (var offset in new[] { 257, 1240 })
-            yield return new(beef, offset, 128, [Cheat.InstantCook, Cheat.NoBurn], [(offset, cook)], (c, s) =>
+            yield return new(beef, offset, 128, [Cheat.InstantCook, Cheat.NoBurn], [(offset, Accumulate)], (c, s) =>
             {
                 if (!s[Cheat.InstantCook] && !s[Cheat.NoBurn]) return null;
                 var meat = c.Ptr(offset + 102);

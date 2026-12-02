@@ -25,6 +25,7 @@ public partial class MainWindow : Window
         (Cheat.Temperature, "Températures parfaites", "Boissons, glaces, café, lait et frites"),
         (Cheat.PerfectOrders, "Commandes parfaites", "Note et paiement complets, sans plainte"),
         (Cheat.Clean, "Restaurant propre", "Tables et poubelles restent propres"),
+        (Cheat.CleanOil, "Huile propre", "La contamination reste à 0"),
     ];
     static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(30);
 

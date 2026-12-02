@@ -17,6 +17,7 @@ public sealed partial class HotKeys : IDisposable
         (Cheat.InstantCook, 0x64, "Num 4"), (Cheat.NoBurn, 0x65, "Num 5"), (Cheat.Patience, 0x66, "Num 6"),
         (Cheat.Xp, 0x67, "Num 7"), (Cheat.FreeShop, 0x68, "Num 8"), (Cheat.Syrup, 0x69, "Num 9"),
         (Cheat.Temperature, 0x60, "Num 0"), (Cheat.PerfectOrders, 0x6B, "Num +"), (Cheat.Clean, 0x6D, "Num -"),
+        (Cheat.CleanOil, 0x6A, "Num *"),
     ];
 
     readonly nint window;
