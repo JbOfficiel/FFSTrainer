@@ -4,8 +4,8 @@ namespace FFSTrainer.Game;
 public static class Op
 {
     public const byte LocalVariable = 0x00, InstanceVariable = 0x01, Jump = 0x06, JumpIfNot = 0x07, Nothing = 0x0B, Let = 0x0F,
-        EndParms = 0x16, Self = 0x17, Context = 0x19, VirtualFunction = 0x1B, IntConst = 0x1D, ObjectConst = 0x20, DoubleConst = 0x37,
-        LocalVirtualFunction = 0x45, PopFlow = 0x4D, PopFlowIfNot = 0x4F, CallMath = 0x68;
+        EndParms = 0x16, Self = 0x17, Context = 0x19, FinalFunction = 0x1C, Return = 0x04, LetBool = 0x14, ByteConst = 0x24, True = 0x27, NoObject = 0x2A, VirtualFunction = 0x1B, IntConst = 0x1D, ObjectConst = 0x20, DoubleConst = 0x37,
+        LocalVirtualFunction = 0x45, LetObj = 0x5F, PopFlow = 0x4D, PopFlowIfNot = 0x4F, CallMath = 0x68;
 
     public static byte[] Cat(params byte[][] parts) => parts.SelectMany(p => p).ToArray();
     public static byte[] P(ulong pointer) => BitConverter.GetBytes(pointer);
@@ -16,6 +16,10 @@ public static class Op
     public static byte[] Object(ulong value) => Cat([ObjectConst], P(value));
     public static byte[] Math(ulong function, params byte[][] args) => Cat([CallMath], P(function), Cat(args), [EndParms]);
     public static byte[] Assign(ulong property, byte[] target, byte[] value) => Cat([Let], P(property), target, value);
+    public static byte[] Byte(byte value) => [ByteConst, value];
+    public static byte[] Call(uint name, params byte[][] args) =>
+        Cat([LocalVirtualFunction], BitConverter.GetBytes(name), new byte[8], Cat(args), [EndParms]);
+    public static byte[] CallNative(ulong function, params byte[][] args) => Cat([FinalFunction], P(function), Cat(args), [EndParms]);
     public static byte[] GoTo(int offset) => Cat([Jump], BitConverter.GetBytes(offset));
     public static byte[] GoToIfNot(int offset, byte[] condition) => Cat([JumpIfNot], BitConverter.GetBytes(offset), condition);
     public static byte[] InContext(byte[] target, ulong resultProperty, byte[] expression) =>

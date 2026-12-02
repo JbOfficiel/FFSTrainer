@@ -59,6 +59,7 @@ public static class Sites
         yield return Replace(Cheat.Popularity, State + "|SetRestaurantPopularity", 10, Clamp + "d:1 16", 55, 36, Double(1));
 
         foreach (var site in Stock()) yield return site;
+        foreach (var site in MeatTray()) yield return site;
         foreach (var site in Cooking()) yield return site;
 
         // UpdatePatience: the clock keeps running but the new value is not stored.
@@ -173,6 +174,81 @@ public static class Sites
         yield return Skip(Cheat.Stock, G + "CoffeeMachine/BP_MilkFrothingJug|AddMilk", 873, stored, 49);
         yield return Skip(Cheat.Stock, G + "CoffeeMachine/BP_SingleCoffeeCup|AddMilk", 1465, stored, 49);
         yield return Skip(Cheat.Stock, G + "Restaurant/BP_GasFryer|FillEmptyOil", 1698, stored, 49);
+    }
+
+    /// <summary>
+    /// A meat tray holds real patties, not a count. When a burger takes one, an identical patty is put back on the tray.
+    /// The code lives in a function the game never calls (its name says it does not work): the burger wrapper calls it
+    /// instead of "remove from the tray, then attach to the burger".
+    /// </summary>
+    static IEnumerable<Site> MeatTray()
+    {
+        const string dead = G + "Restaurant/BP_FriesWarmer|OLDCalismiyorScoopItemAreaInteractionStarted";
+        const string wrapper = G + "FastFood/Burger/BP_BurgerWrapper";
+        const string slimTray = G + "FastFood/BP_SlimTray.BP_SlimTray_C";
+        const string item = G + "Item/BP_Item.BP_Item_C";
+        const string patty = G + "FastFood/Burger/BP_PattyBase.BP_PattyBase_C";
+        const string beef = G + "FastFood/Burger/BP_BeefPatty.BP_BeefPatty_C";
+
+        yield return new(wrapper + "|BurgerWrapperPressedEvent", 7487, 110, [Cheat.Stock],
+            [(7487, "19 19 00 P U P 01 P U P 45 N 00 P 27 00 P 16 45 N 00 P 00 P 27 16")],
+            (c, s) => !s[Cheat.Stock] ? null : Fill(
+                CallNative(c.Lookup(dead), [True], c.Bytes(7487 + 99, 9), c.Bytes(7487 + 90, 9), c.Bytes(7487 + 2, 9)), 7487, 110));
+
+        const int length = 1200;
+        yield return new(dead, 0, length, [Cheat.Stock],
+            [(0, "4C i:1553 0F P 00 P 1D i:0 0F P 00 P 2E P 00 P"), (1552, "4D 04 0B 53")],
+            (c, s) =>
+            {
+                if (!s[Cheat.Stock]) return null;
+                byte[] Var(string name) => Local(c.FieldOf(dead, name));
+                // Parameters: the player, the patty taken, the tray.
+                var player = Var("Interactor");
+                var taken = Var("Interacted");
+                var tray = Var("InputAction");
+                var copy = Var("TestItem");
+                var flag = Var("CallFunc_IsValid_ReturnValue");
+                var place = Var("CallFunc_MakeTransform_ReturnValue");
+                var transform = c.FieldOf(dead, "CallFunc_MakeTransform_ReturnValue");
+                byte[] Of(byte[] target, string type, string field)
+                {
+                    var property = c.FieldOf(type, field);
+                    return InContext(target, property, Instance(property));
+                }
+                byte[] CopyField(string type, string field) =>
+                    Assign(c.FieldOf(type, field), Of(copy, type, field), Of(taken, type, field));
+                byte[] CopyFlag(string type, string field) => Cat([LetBool], Of(copy, type, field), Of(taken, type, field));
+                byte[] Do(byte[] target, string type, string function, params byte[][] args) =>
+                    InContext(target, 0, Call(c.NameOf(type + "." + function), args));
+                var classOf = Op.Math(c.Lookup("/Script/Engine.GameplayStatics.GetObjectClass"), taken);
+                var area = Of(tray, slimTray, "TrayItemArea");
+                byte[] end = [Return, Nothing];
+
+                var taking = Cat(
+                    InContext(area, 0, Call(c.NameOf(G + "Item/BP_ItemArea.BP_ItemArea_C.RemoveItem"), taken, [True], flag)),
+                    Call(c.NameOf(wrapper + ".BP_BurgerWrapper_C.AttachIngredient"), taken, player, [True]),
+                    Assign(transform, place, InContext(taken, transform, CallNative(c.Lookup("/Script/Engine.Actor.GetTransform")))),
+                    [LetObj], copy, Op.Math(c.Lookup("/Script/Engine.GameplayStatics.BeginDeferredActorSpawnFromClass"),
+                        [Self], classOf, place, Op.Byte(1), [NoObject], Op.Byte(1)),
+                    [LetObj], copy, Op.Math(c.Lookup("/Script/Engine.GameplayStatics.FinishSpawningActor"), copy, place, Op.Byte(1)));
+                var common = Cat(CopyField(patty, "Doneness"), CopyField(patty, "FryingTags"), Do(copy, patty, "OnRep_Doneness"));
+                var beefOnly = Cat(
+                    CopyField(beef, "MeatTopDoneness"), CopyField(beef, "MeatBottomDoneness"), CopyField(beef, "CheeseMeltingValue"),
+                    CopyFlag(beef, "bHasCheese"), CopyFlag(beef, "bFlipped"),
+                    Do(copy, beef, "UpdatePattyFlipped"), Do(copy, beef, "UpdateFlippingMaterial"), Do(copy, beef, "UpdateCheese"));
+                var isBeef = Op.Math(c.Math("EqualEqual_ClassClass"), classOf, Op.Object(c.Lookup(beef)));
+                var store = Do(tray, slimTray, "TryAddPatty", copy, [NoObject], flag);
+                var discard = Do(copy, item, "SafeDestroyItem");
+                var valid = Op.Math(c.Lookup("/Script/Engine.KismetSystemLibrary.IsValid"), copy);
+
+                var afterCheck = taking.Length + 5 + valid.Length;
+                var storeAt = afterCheck + common.Length + 5 + isBeef.Length + beefOnly.Length;
+                var discardAt = storeAt + store.Length + 5 + flag.Length + end.Length;
+                var endAt = discardAt + discard.Length;
+                var code = Cat(taking, GoToIfNot(endAt, valid), common, GoToIfNot(storeAt, isBeef), beefOnly,
+                    store, GoToIfNot(discardAt, flag), end, discard, end);
+                return Cat(code, Enumerable.Repeat(Nothing, length - code.Length).ToArray());
+            });
     }
 
     static IEnumerable<Site> Cooking()

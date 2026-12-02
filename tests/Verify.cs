@@ -94,6 +94,7 @@ static class Decoder
                 var last = patched[at];
                 at = Skip(patched, at, jumps);
                 if (last == Op.PopFlow) break;
+                if (last == Op.Return && at < end && patched[at] == Op.Nothing && jumps.All(j => j < at)) break;
             }
             if (at > end) return "le code généré déborde";
             foreach (var target in jumps)
