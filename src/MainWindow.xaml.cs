@@ -23,7 +23,7 @@ public partial class MainWindow : Window
         (Cheat.FreeShop, "Achats gratuits", "Marché et rénovations"),
         (Cheat.Syrup, "Sirops illimités", "Les poches installées restent pleines"),
         (Cheat.Temperature, "Températures parfaites", "Boissons 5 °C, glaces -5 °C, café et lait 70 °C"),
-        (Cheat.PerfectOrders, "Commandes parfaites", "Note maximale pour tout plateau"),
+        (Cheat.PerfectOrders, "Commandes parfaites", "Note maximale et paiement complet"),
         (Cheat.Clean, "Restaurant propre", "Tables et poubelles restent propres"),
     ];
     static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(30);

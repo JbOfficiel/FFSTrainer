@@ -95,6 +95,13 @@ public static class Sites
         // ScoreTray: CalculatedScore = GetTrayMatchPercentage(...) becomes CalculatedScore = 1.
         yield return Replace(Cheat.PerfectOrders, Customer + "|ScoreTray", 260, "0F P 00 P 00 P", 27, 18, Double(1));
 
+        // GetTrayMatchPercentage lowers the price of each product scored under 75 %. There is one
+        // SelectFloat(full price, reduced price, good enough) per product type: the full price is used in both cases.
+        foreach (var offset in new[] { 1404, 1885, 2366, 2847, 3328, 3809 })
+            yield return new(G + "Order/BP_Order|GetTrayMatchPercentage", offset, 55, [Cheat.PerfectOrders],
+                [(offset, "0F P 00 P 68 P 00 P 00 P 00 P 16")],
+                (c, s) => s[Cheat.PerfectOrders] ? Cat(c.Bytes(offset, 36), c.Bytes(offset + 27, 9), c.Bytes(offset + 45, 10)) : null);
+
         foreach (var site in Clean()) yield return site;
     }
 
