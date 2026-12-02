@@ -319,22 +319,35 @@ public static class Sites
         yield return new(G + "Trash/BP_GarbageContainer_AC|SetFillPercentage", 0, 27, [Cheat.Clean], [(0, "0F P 01 P 00 P")],
             (c, s) => s[Cheat.Clean] ? Cat(c.Bytes(0, 18), Int(0), [Nothing, Nothing, Nothing, Nothing]) : null);
 
-        // ReleaseTrays runs when customers free a table: each tray is destroyed instead of being left for the player.
-        yield return new(G + "CustomerTables/BP_Customer_TableBase|ReleaseTrays", 368, 140, [Cheat.Clean],
-            [(5, "0F P 00 P 1D i:0"), (207, "4C i:874"), (401, "14 00 P 68 P 19 00 P U P 01 P 16"), (452, "4F"), (874, "0F P 00 P 68 P 00 P 1D i:1 16")],
+        // ReleaseTrays runs when customers free a table. Each tray is destroyed instead of being left for the player, after
+        // everything placed on it: destroying a tray does not destroy its contents.
+        const string itemClass = G + "Item/BP_Item.BP_Item_C";
+        yield return new(G + "CustomerTables/BP_Customer_TableBase|ReleaseTrays", 368, 506, [Cheat.Clean],
+            [(5, "0F P 00 P 1D i:0"), (207, "4C i:874"), (401, "14 00 P 68 P 19 00 P U P 01 P 16"), (452, "4F"),
+             (508, "0F P 00 P 19 20 P U P 1C P 19 19 00 P U P 01 P U P 01 P 16"),
+             (691, "19 20 P U P 1C P 19 19 00 P U P 01 P U P 01 P 00 P 00 P 16"),
+             (874, "0F P 00 P 68 P 00 P 1D i:1 16")],
             (c, s) =>
             {
                 if (!s[Cheat.Clean]) return null;
+                const int count = 508, get = 691, start = 368;
                 var counter = c.Ptr(6);
-                var tray = c.Bytes(421, 9);
-                var area = c.FieldOf(G + "Item/BP_Item.BP_Item_C", "ItemArea");
-                var name = Cat(BitConverter.GetBytes(c.NameOf(G + "Item/BP_Item.BP_Item_C.SafeDestroyItem")), new byte[8]);
-                var valid = Op.Math(c.Ptr(412), InContext(tray, area, Instance(area)));
-                return Fill(Cat(
-                    [PopFlowIfNot], valid,
-                    InContext(tray, 0, Cat([LocalVirtualFunction], name, [EndParms])),
-                    Assign(counter, Local(counter), Op.Math(c.Math("Subtract_IntInt"), Local(counter), Int(1))),
-                    [PopFlow]), 368, 140);
+                var tray = c.Bytes(get + 33, 9);
+                var index = c.Ptr(get + 85);
+                var item = c.Bytes(get + 93, 9);
+                var area = c.FieldOf(itemClass, "ItemArea");
+                var valid = Op.Math(c.Lookup("/Script/Engine.KismetSystemLibrary.IsValid"), InContext(tray, area, Instance(area)));
+                var destroy = Call(c.NameOf(itemClass + ".SafeDestroyItem"));
+                var subtract = c.Math("Subtract_IntInt");
+                byte[] Decrease(ulong variable, byte[] from) => Assign(variable, Local(variable), Op.Math(subtract, from, Int(1)));
+
+                var head = Cat([PopFlowIfNot], valid, c.Bytes(count, 103), Decrease(index, c.Bytes(count + 9, 9)));
+                var loop = start + head.Length;
+                var test = Op.Math(c.Math("GreaterEqual_IntInt"), Local(index), Int(0));
+                var body = Cat(c.Bytes(get, 103), InContext(item, 0, destroy), Decrease(index, Local(index)), GoTo(loop));
+                var after = loop + 5 + test.Length + body.Length;
+                return Fill(Cat(head, GoToIfNot(after, test), body,
+                    InContext(tray, 0, destroy), Decrease(counter, Local(counter)), [PopFlow]), start, 506);
             });
     }
 }

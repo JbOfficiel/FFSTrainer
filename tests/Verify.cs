@@ -61,6 +61,19 @@ static class Verify
                     target.Error ??= Decoder.Problem(script, site.Offset, site.Build(target.Context!, new CheatState { On = on })!);
                 }
             }
+            // A site that is already modified by a running trainer can still have its new code decoded.
+            if (target.Error != null && target.Function != 0)
+            {
+                var (start, size) = world.Script(target.Function);
+                var script = game.Read(start, size)!;
+                var context = new SiteContext(script, world.Describe(target.Function)!.Value.Outer, world, n => objects[n]);
+                try
+                {
+                    var problem = Decoder.Problem(script, site.Offset, site.Build(context, new CheatState { On = [.. site.Cheats] })!);
+                    Console.WriteLine($"      décodage seul {site.Function.Split('|')[^1]}@{site.Offset} : {problem ?? "OK"}");
+                }
+                catch (Exception ex) { Console.WriteLine($"      décodage seul {site.Function.Split('|')[^1]}@{site.Offset} : {ex.Message}"); }
+            }
             if (target.Error != null) failures++;
             Console.WriteLine($"{(target.Error == null ? "OK   " : "ECHEC")} {string.Join('+', site.Cheats),-20} {site.Function.Split('/')[^1]}@{site.Offset} {target.Error}");
             if (target.Error != null && target.Function != 0)
