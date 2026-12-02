@@ -22,8 +22,8 @@ public partial class MainWindow : Window
         (Cheat.Xp, "XP multipliée", "Multiplie chaque gain normal"),
         (Cheat.FreeShop, "Achats gratuits", "Marché et rénovations"),
         (Cheat.Syrup, "Sirops illimités", "Les poches installées restent pleines"),
-        (Cheat.Temperature, "Températures parfaites", "Boissons 5 °C, glaces -5 °C, café et lait 70 °C"),
-        (Cheat.PerfectOrders, "Commandes parfaites", "Note maximale, paiement complet, aucune plainte"),
+        (Cheat.Temperature, "Températures parfaites", "Boissons, glaces, café, lait et frites"),
+        (Cheat.PerfectOrders, "Commandes parfaites", "Note et paiement complets, sans plainte"),
         (Cheat.Clean, "Restaurant propre", "Tables et poubelles restent propres"),
     ];
     static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(30);

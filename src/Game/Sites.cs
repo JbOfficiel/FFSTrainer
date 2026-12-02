@@ -92,6 +92,9 @@ public static class Sites
         yield return Replace(Cheat.Temperature, coffee + "BP_MilkFrothingJug|ExecuteUbergraph_BP_MilkFrothingJug", 108, "0F P 01 P 00 P", 27, 18, Double(70));
         yield return Replace(Cheat.Temperature, coffee + "BP_MilkFrothingJug|AddMilk", 591, "0F P 01 P 00 P", 27, 18, Double(70));
 
+        // Fries in their box: 55 is the temperature the game gives them when served; orders ask for at least 45.
+        yield return Replace(Cheat.Temperature, G + "FastFood/BP_FriesScoopBase|ExecuteUbergraph_BP_FriesScoopBase", 475, "0F P 01 P 00 P", 27, 18, Double(55));
+
         // ScoreTray: CalculatedScore = GetTrayMatchPercentage(...) becomes CalculatedScore = 1.
         yield return Replace(Cheat.PerfectOrders, Customer + "|ScoreTray", 260, "0F P 00 P 00 P", 27, 18, Double(1));
 
@@ -147,6 +150,24 @@ public static class Sites
             yield return Replace(Cheat.Stock, function, offset, "0F P 00 P 68 P 19 ? P U P 01 P 1D i:1 16", 64, 58, Int(0));
 
         yield return Replace(Cheat.Stock, G + "FastFood/BP_SauceBottle|GetSauceSquirt", 58, "0F P 00 P 68 P 01 P 1D i:1 16", 42, 36, Int(0));
+
+        // UpdateFryingDataAndStackCount moves fries and nuggets between containers. The fries warmer is no longer
+        // decremented as a source; baskets still empty normally. Nesting the two sums makes room for the test.
+        const string moved = "0F P 00 P 68 P 00 P 19 00 P U P 01 P 16 19 00 P U P ? N 00 P 16 " +
+            "0F P 00 P 68 P 19 00 P U P 01 P 00 P 16 19 00 P U P ? N 00 P 16";
+        yield return new("/Game/Blueprints/BPL_Bakery|UpdateFryingDataAndStackCount", 1145, 226, [Cheat.Stock], [(1145, moved)], (c, s) =>
+        {
+            if (!s[Cheat.Stock]) return null;
+            byte[] SetCount(int call, int sum)
+            {
+                var body = Cat(c.Bytes(call + 22, 13), c.Bytes(sum + 18, 50), [EndParms]);
+                return Cat(c.Bytes(call, 10), BitConverter.GetBytes(body.Length), c.Bytes(call + 14, 8), body);
+            }
+            var source = c.Bytes(1258 + 28, 9);
+            var notWarmer = Op.Math(c.Math("NotEqual_ClassClass"), Op.Math(c.Lookup("/Script/Engine.GameplayStatics.GetObjectClass"), source),
+                Op.Object(c.Lookup(G + "FastFood/BP_FriesWarmerFriesStack.BP_FriesWarmerFriesStack_C")));
+            return Fill(Cat(SetCount(1213, 1145), GoToIfNot(1145 + 226, notWarmer), SetCount(1326, 1258)), 1145, 226);
+        });
 
         // The remaining amount is computed but no longer stored.
         const string stored = "0F P 19 ? P U P 01 P 00 P";
