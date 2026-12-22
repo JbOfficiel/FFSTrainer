@@ -16,6 +16,12 @@ if (args.Length == 2 && args[0] == "--updated")
 }
 if (args.Length == 1 && args[0] == "--run") { Thread.Sleep(60000); return 0; }
 
+if (args.Length == 1 && args[0] == "--list")
+{
+    foreach (var site in FFSTrainer.Game.Sites.All)
+        foreach (var e in site.Expected) Console.WriteLine($"{string.Join('+', site.Cheats)}\t{site.Function}\t{site.Offset}\t{e.Offset}\t{e.Pattern}");
+    return 0;
+}
 if (args.Length == 1 && args[0] == "--verify") return Verify.Run();
 if (args.Length == 1 && args[0] == "--roundtrip") return Verify.RoundTrip();
 

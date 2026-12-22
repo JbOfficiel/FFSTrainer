@@ -33,6 +33,8 @@ public static class Sites
     const string G = "/Game/Blueprints/Gameplay/";
     const string State = "/Game/Blueprints/GameMode/GameState/BP_BakeryGameState_Ingame";
     const string Customer = "/Game/Blueprints/Characters/Customer/BP_Customer";
+    const string Cook = "/Game/Blueprints/Characters/Player/AI_Cook/BP_Player_AI_Cook";
+    const string CookClass = Cook + ".BP_Player_AI_Cook_C";
     // value = FClamp(field + amount, 0, 1)
     const string Accumulate = "0F P 00 P 68 P 01 P 00 P 16 0F P 00 P 68 P 00 P 37 d:0 37 d:1 16 0F P 01 P 00 P";
     const string Clamp = "0F P 00 P 68 P 00 P 37 d:0 37 ";
@@ -179,9 +181,35 @@ public static class Sites
 
         // Fried food leaves the basket, or the fries warmer, through three paths. The amount taken is delivered but the
         // source keeps its count: fries and nuggets, patties put on a tray one by one, then all at once.
+        // The hired cook (game 0.7.0) only ends a batch once its basket is empty, so what it takes is still counted.
         const string setCount = "19 00 P U P ? N 00 P 16";
-        yield return Skip(Cheat.Stock, "/Game/Blueprints/BPL_Bakery|UpdateFryingDataAndStackCount", 1326, setCount, 45);
-        yield return Replace(Cheat.Stock, G + "FastFood/BP_FryerBasket|FryerBasketInteractionStarted", 3319, "0F P 00 P 68 P 01 P 1D i:1 16", 42, 36, Int(0));
+        yield return new("/Game/Blueprints/BPL_Bakery|UpdateFryingDataAndStackCount", 1145, 226, [Cheat.Stock],
+            [(1145, "0F P 00 P 68 P 00 P 19 00 P U P 01 P 16 " + setCount + " 0F P 00 P 68 P 19 00 P U P 01 P 00 P 16 " + setCount)], (c, s) =>
+            {
+                if (!s[Cheat.Stock]) return null;
+                // Target.SetItemStackCount(sum), without the intermediate variable, to make room for the test.
+                byte[] SetCount(int call, int sum)
+                {
+                    var body = Cat(c.Bytes(call + 22, 13), c.Bytes(sum + 18, 50), [EndParms]);
+                    return Cat(c.Bytes(call, 10), BitConverter.GetBytes(body.Length), c.Bytes(call + 14, 8), body);
+                }
+                var holder = c.FieldOf(G + "Item/BP_Item.BP_Item_C", "PlayerHolding");
+                var heldByCook = Is(InContext(c.Bytes(1213 + 1, 9), holder, Instance(holder)), c.Lookup(CookClass));
+                return Fill(Cat(SetCount(1213, 1145), GoToIfNot(1145 + 226, heldByCook), SetCount(1326, 1258)), 1145, 226);
+            });
+        yield return new(G + "FastFood/BP_FryerBasket|FryerBasketInteractionStarted", 3319, 65, [Cheat.Stock],
+            [(3319, "0F P 00 P 68 P 01 P 1D i:1 16 45 N 00 P 16"), (3430, "19 00 P")], (c, s) =>
+                !s[Cheat.Stock] ? null : Fill(Cat(
+                    GoToIfNot(3319 + 65, Is(c.Bytes(3431, 9), c.Lookup(CookClass))),
+                    c.Bytes(3361, 13), c.Bytes(3319 + 18, 24), [EndParms]), 3319, 65));
+        // The cook waits, basket in hand, for room in the fries warmer; a warmer that never empties would block it for good.
+        // What does not fit is dropped instead.
+        yield return new(Cook + "|DoFryWarmer", 417, 124, [Cheat.Stock],
+            [(333, "? N 00 P 00 P 16"), (403, "07 i:541 00 P"), (417, "0F P 01 P 1D i:25")], (c, s) =>
+                !s[Cheat.Stock] ? null : Fill(
+                    InContext(c.Bytes(333 + 13, 9), 0, Call(c.NameOf(stack + ".BP_ItemStack_C.SetItemStackCount"), Int(0))), 417, 124));
+        // The cook puts patties from a pan on the griddle.
+        yield return Skip(Cheat.Stock, Cook + "|DoPlacePatties", 1574, "19 ? P U P ? N 00 P 16", 45);
         yield return Skip(Cheat.Stock, G + "FastFood/BP_SlimTray|SlimTrayInteractionStarted", 1614, setCount, 45);
 
         // The remaining amount is computed but no longer stored.

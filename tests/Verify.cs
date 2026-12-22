@@ -156,6 +156,12 @@ static class Decoder
             case 0x1C or 0x46 or 0x68: return Params(s, at + 8, jumps);
             case 0x1D or 0x1E: return at + 4;
             case 0x20: return at + 8;
+            case 0x1F: // text, one byte per character
+                while (s[at] != 0) at++;
+                return at + 1;
+            case 0x34: // text, two bytes per character
+                while (s[at] != 0 || s[at + 1] != 0) at += 2;
+                return at + 2;
             case 0x21 or 0x37: return at + (op == 0x21 ? 12 : 8);
             case 0x24 or 0x2C: return at + 1;
             case 0x38: return Skip(s, at + 1, jumps);

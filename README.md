@@ -13,3 +13,6 @@ aucun fichier du jeu n'est modifié. Tous les cheats sont désactivés au lancem
 Compilation : `dotnet publish src -c Release -p:Version=X.Y.Z -p:DebugType=none -o dist/X.Y.Z`
 
 Vérification avant publication, jeu lancé, en lecture seule : `UpdaterTests.exe --verify`
+
+Après une mise à jour du jeu : `dotnet run --project tools/dump -c Release -- <oodle-data-shared.dll> <dossier>` extrait
+le code des Blueprints en texte, à comparer avec les emplacements listés par `UpdaterTests.exe --list`.
