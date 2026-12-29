@@ -34,6 +34,7 @@ public static class Sites
     const string State = "/Game/Blueprints/GameMode/GameState/BP_BakeryGameState_Ingame";
     const string Customer = "/Game/Blueprints/Characters/Customer/BP_Customer";
     const string Cook = "/Game/Blueprints/Characters/Player/AI_Cook/BP_Player_AI_Cook";
+    const string BurgerMaker = "/Game/Blueprints/Characters/Player/AI_BurgerMaker/BP_Player_AI_BurgerMaker";
     const string CookClass = Cook + ".BP_Player_AI_Cook_C";
     // value = FClamp(field + amount, 0, 1)
     const string Accumulate = "0F P 00 P 68 P 01 P 00 P 16 0F P 00 P 68 P 00 P 37 d:0 37 d:1 16 0F P 01 P 00 P";
@@ -80,7 +81,7 @@ public static class Sites
         yield return Skip(Cheat.FreeShop, State + "|PurchaseProductsInCart", 1299, "07 i:2235 00 P", 14);
         // Renovation: AddRestaurantMoney(price * -1) becomes AddRestaurantMoney(price * 0).
         yield return Replace(Cheat.FreeShop, "/Game/UI/Ingame/Computer/Application/Renovation/W_App_Renovation_ProductDetails|ExecuteUbergraph_W_App_Renovation_ProductDetails",
-            3924, "0F P 00 P 68 P ? P 00 P 37 d:-1 16", 55, 45, Double(0));
+            3724, "0F P 00 P 68 P ? P 00 P 37 d:-1 16", 55, 45, Double(0));
 
         // ReduceSyrup: FClamp(value, 0, 1) becomes FClamp(value, 1, 1).
         yield return Replace(Cheat.Syrup, G + "DrinkMachine/BP_BiBRack|ReduceSyrup", 139, Clamp + "d:1 16", 55, 36, Double(1));
@@ -204,12 +205,19 @@ public static class Sites
                     c.Bytes(3361, 13), c.Bytes(3319 + 18, 24), [EndParms]), 3319, 65));
         // The cook waits, basket in hand, for room in the fries warmer; a warmer that never empties would block it for good.
         // What does not fit is dropped instead.
-        yield return new(Cook + "|DoFryWarmer", 417, 124, [Cheat.Stock],
-            [(333, "? N 00 P 00 P 16"), (403, "07 i:541 00 P"), (417, "0F P 01 P 1D i:25")], (c, s) =>
-                !s[Cheat.Stock] ? null : Fill(
-                    InContext(c.Bytes(333 + 13, 9), 0, Call(c.NameOf(stack + ".BP_ItemStack_C.SetItemStackCount"), Int(0))), 417, 124));
+        const int emptied = 1100, full = 1586;
+        yield return new(Cook + "|DoFryWarmer", full, 119, [Cheat.Stock],
+            [(emptied, "14 00 P 68 P 01 P 01 P 16"), (1338, "? N 00 P 00 P 16"), (full, "0F P 01 P 1D i:25")], (c, s) =>
+                !s[Cheat.Stock] ? null : Fill(Cat(
+                    InContext(c.Bytes(1338 + 13, 9), 0, Call(c.NameOf(stack + ".BP_ItemStack_C.SetItemStackCount"), Int(0))),
+                    GoTo(emptied)), full, 119));
         // The cook puts patties from a pan on the griddle.
         yield return Skip(Cheat.Stock, Cook + "|DoPlacePatties", 1574, "19 ? P U P ? N 00 P 16", 45);
+        // The burger maker (game 0.8.0) takes slices from a pan. When it returns a supply to a stack, the stack is still
+        // full: the count is clamped by the game, so the "is it full" test is skipped.
+        yield return Skip(Cheat.Stock, BurgerMaker + "|TakeSlices", 793, "19 ? P U P ? N 00 P 16", 45);
+        yield return new(BurgerMaker + "|GiveBack", 418, 76, [Cheat.Stock], [(464, "07 i:494 00 P")],
+            (_, s) => s[Cheat.Stock] ? Fill([], 418, 76) : null);
         yield return Skip(Cheat.Stock, G + "FastFood/BP_SlimTray|SlimTrayInteractionStarted", 1614, setCount, 45);
 
         // The remaining amount is computed but no longer stored.
@@ -241,6 +249,12 @@ public static class Sites
             (c, s) => !s[Cheat.Stock] ? null : Fill(
                 CallNative(c.Lookup(dead), [True], c.Bytes(7487 + 99, 9), c.Bytes(7487 + 90, 9), c.Bytes(7487 + 2, 9)), 7487, 110));
 
+        // The burger maker holds the patty before putting it on the burger: only the tray part is used, hence the flag.
+        yield return new(BurgerMaker + "|BuildPatty", 1506, 55, [Cheat.Stock],
+            [(1336, "? N 01 P 01 P 16"), (1506, "19 00 P U P ? N 00 P 27 00 P 16"), (1561, "5F 01 P 00 P")],
+            (c, s) => !s[Cheat.Stock] ? null : Fill(
+                CallNative(c.Lookup(dead), [False], [Self], c.Bytes(1561 + 10, 9), c.Bytes(1336 + 13, 9)), 1506, 55));
+
         const int length = 1200;
         yield return new(dead, 0, length, [Cheat.Stock],
             [(0, "4C i:1553 0F P 00 P 1D i:0 0F P 00 P 2E P 00 P"), (1552, "4D 04 0B 53")],
@@ -248,7 +262,8 @@ public static class Sites
             {
                 if (!s[Cheat.Stock]) return null;
                 byte[] Var(string name) => Local(c.FieldOf(dead, name));
-                // Parameters: the player, the patty taken, the tray.
+                // Parameters: whether to attach the patty to the burger, the player, the patty taken, the tray.
+                var attachIt = Var("bAuthority");
                 var player = Var("Interactor");
                 var taken = Var("Interacted");
                 var tray = Var("InputAction");
@@ -270,9 +285,10 @@ public static class Sites
                 var area = Of(tray, slimTray, "TrayItemArea");
                 byte[] end = [Return, Nothing];
 
+                var remove = InContext(area, 0, Call(c.NameOf(G + "Item/BP_ItemArea.BP_ItemArea_C.RemoveItem"), taken, [True], flag));
+                var attach = Call(c.NameOf(wrapper + ".BP_BurgerWrapper_C.AttachIngredient"), taken, player, [True]);
                 var taking = Cat(
-                    InContext(area, 0, Call(c.NameOf(G + "Item/BP_ItemArea.BP_ItemArea_C.RemoveItem"), taken, [True], flag)),
-                    Call(c.NameOf(wrapper + ".BP_BurgerWrapper_C.AttachIngredient"), taken, player, [True]),
+                    remove, GoToIfNot(remove.Length + 5 + attachIt.Length + attach.Length, attachIt), attach,
                     Assign(transform, place, InContext(taken, transform, CallNative(c.Lookup("/Script/Engine.Actor.GetTransform")))),
                     [LetObj], copy, Op.Math(c.Lookup("/Script/Engine.GameplayStatics.BeginDeferredActorSpawnFromClass"),
                         [Self], classOf, place, Op.Byte(1), [NoObject], Op.Byte(1)),

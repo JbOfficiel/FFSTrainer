@@ -39,6 +39,32 @@ static class Verify
         return written == targets.Count && restored == targets.Count && !game.HasExited ? 0 : 1;
     }
 
+    /// <summary>Shows, read-only, the hired staff, the number of players, and the cooking thresholds staff rely on.</summary>
+    public static int Staff()
+    {
+        using var game = new GameProcess(Process.GetProcessesByName(GameProcess.ProcessName).First(), readOnly: true);
+        var world = new UnrealWorld(game);
+        string[] thresholds = ["DoneAt", "BurnAt", "FryTarget", "CheeseAt", "MeltDone", "MinDone", "MaxDone"];
+        foreach (var o in world.Objects())
+        {
+            var type = world.ObjectName(o.Class);
+            var isDefault = world.Name(o.Name).StartsWith("Default__", StringComparison.OrdinalIgnoreCase);
+            if (!type.EndsWith("_C")) continue;
+            if (type.StartsWith("BP_Player_AI_"))
+            {
+                if (!isDefault) { Console.WriteLine($"employé {type}"); continue; }
+                foreach (var name in thresholds)
+                {
+                    try { Console.WriteLine($"{type} {name} = {BitConverter.ToDouble(game.Read(o.Address + (ulong)world.Property(o.Class, name).Offset, 8)!)}"); }
+                    catch (InvalidOperationException) { }
+                }
+            }
+            else if (type == "BP_BakeryGameState_Ingame_C" && !isDefault)
+                Console.WriteLine($"joueurs {game.U32(o.Address + (ulong)world.Property(o.Class, "PlayerArray").Offset + 8)}");
+        }
+        return 0;
+    }
+
     public static int Run()
     {
         var process = Process.GetProcessesByName(GameProcess.ProcessName).FirstOrDefault();

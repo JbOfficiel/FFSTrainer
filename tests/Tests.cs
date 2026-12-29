@@ -23,6 +23,7 @@ if (args.Length == 1 && args[0] == "--list")
     return 0;
 }
 if (args.Length == 1 && args[0] == "--verify") return Verify.Run();
+if (args.Length == 1 && args[0] == "--staff") return Verify.Staff();
 if (args.Length == 1 && args[0] == "--roundtrip") return Verify.RoundTrip();
 
 var failures = 0;
